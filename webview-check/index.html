@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebView設定確認（一時公開）</title>
+<meta name="robots" content="noindex">
+<style>
+  body { font-family: sans-serif; margin: 12px; font-size: 14px; color: #222; background: #fff; }
+  h1 { font-size: 16px; } h2 { font-size: 15px; margin-top: 20px; border-bottom: 1px solid #ccc; }
+  table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #ccc; padding: 4px 6px; vertical-align: top; }
+  .ok { color: #0a7d32; font-weight: bold; } .ng { color: #c62828; font-weight: bold; } .wait { color: #888; }
+  button, a.btn { display: inline-block; margin: 4px 0; padding: 8px 12px; font-size: 14px; }
+  .note { color: #555; font-size: 12px; } iframe { width: 100%; height: 40px; border: 1px dashed #999; }
+  code { background: #f3f3f3; padding: 0 3px; }
+</style>
+</head>
+<body>
+<h1>WebView設定確認</h1>
+<p class="note">ページのURL：<code id="pageUrl"></code><br>修正前（ALWAYS_ALLOW 等）と修正後（applySecuritySettings）で同じページを開き、各行の結果を比べてください。</p>
+
+<h2>3.4 Mixed Content（https のページに http を混ぜる）</h2>
+<p class="note" id="mixedNote">このページは <b>https</b> で開いています。右の2列の想定と比べてください。</p>
+<p class="note">http の読み込み先：<code id="httpBase"></code><br>読み込み先は https にも対応しています（GitHub Pages）。ただし github.io は HSTS プリロードの対象で、http と書いても最初から https で通信されることがあるため、置き換えの有無は httpbin.org の行で判断してください。https に置き換えて読み込まれれば「表示された／実行された」になります。Android はアプリが http を止めているため、http のまま取りに行った場合は表示されません。</p>
+<table>
+  <tr><th>項目</th><th>結果</th><th>修正前の想定</th><th>修正後の想定</th></tr>
+  <tr><td>http の画像</td><td id="r-img" class="wait">確認中…</td><td>表示される</td><td>表示される（WebViewのバージョンによっては https に置き換えられて失敗する）</td></tr>
+  <tr><td>http の画像（読み込み先が https にも対応）</td><td id="r-img-up" class="wait">確認中…</td><td colspan="2">https に置き換えて読み込まれれば「表示された」。置き換えなしで止められれば「表示されなかった」</td></tr>
+  <tr><td>http の画像（HSTS なし・https にも対応する外部サーバー：httpbin.org）</td><td id="r-img-ext" class="wait">確認中…</td><td colspan="2">https に置き換えて読み込まれれば「表示された」。http のまま取りに行けば、Android はアプリが http を止めているため「表示されなかった」</td></tr>
+  <tr><td>http のスクリプト</td><td id="r-script" class="wait">確認中…</td><td>実行される</td><td>ブロックされる</td></tr>
+  <tr><td>http の iframe</td><td id="r-iframe" class="wait">確認中…</td><td>表示される</td><td>ブロックされる</td></tr>
+  <tr><td>http への fetch</td><td id="r-fetch" class="wait">確認中…</td><td>取得できる</td><td>ブロックされる</td></tr>
+</table>
+<p>画像：<img id="mixedImg" alt="（http の画像）" width="80" height="40">　<img id="mixedImgUp" alt="（https 対応先の http 画像）" width="80" height="40">　<img id="mixedImgExt" alt="（httpbin.org の http 画像）" width="80" height="80"></p>
+<p>iframe：</p><iframe id="mixedFrame" title="http iframe"></iframe>
+
+<h2>3.2 JavaScript のポップアップ</h2>
+<table>
+  <tr><th>項目</th><th>操作</th><th>修正前の想定</th><th>修正後の想定</th></tr>
+  <tr><td>ユーザー操作なしの window.open</td><td><a class="btn" href="popup_auto.html">自動ポップアップを試す</a></td><td>「ポップアップが開いた」画面に切り替わる</td><td>このページのまま「ブロックされた」と表示される</td></tr>
+  <tr><td>タップでの window.open（比較用）</td><td><button id="tapPopup">タップで開く</button><div id="r-tap" class="wait"></div></td><td>「ポップアップが開いた」画面に切り替わる</td><td>同じ（タップは修正後も開ける）</td></tr>
+</table>
+
+<h2>3.3 ファイルアクセス</h2>
+<p class="note">Web のページから file:// へは、設定にかかわらず Chromium が止めます。修正前後とも「開けない」が正常です（アプリが file:// を読み込む箇所はない想定の確認）。</p>
+<table>
+  <tr><th>項目</th><th>操作 / 結果</th><th>修正前後の想定</th></tr>
+  <tr><td>file:// へ移動</td><td><a class="btn" href="file:///system/etc/hosts">file:///system/etc/hosts を開く</a><div class="note">画面が切り替わらない、またはエラー画面になれば「開けない」</div></td><td>開けない（画面が変わらない／エラー）</td></tr>
+  <tr><td>file:// を fetch</td><td id="r-file" class="wait">確認中…</td><td>ブロックされる</td></tr>
+</table>
+
+<h2>環境</h2>
+<p class="note" id="ua"></p>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const set = (id, ok, text) => { const el = $(id); el.className = ok ? 'ok' : 'ng'; el.textContent = text; };
+  $('pageUrl').textContent = location.href;
+  $('ua').textContent = navigator.userAgent;
+
+  const dir = location.pathname.replace(/[^/]*$/, '');
+  const httpBase = new URLSearchParams(location.search).get('http') || ('http://' + location.host + dir.replace(/\/$/, ''));
+  $('httpBase').textContent = httpBase;
+  if (location.protocol !== 'https:') {
+    $('mixedNote').innerHTML = 'このページは <b>http</b> で開いています。http のページに http を読み込んでも Mixed Content にはならないため、<b>修正前後とも、4つすべて読み込まれるのが正常</b>です（右の2列の想定は https のときのものです）。';
+  }
+  {
+    const img = $('mixedImg');
+    img.onload = () => set('r-img', true, '表示された');
+    img.onerror = () => set('r-img', false, '表示されなかった');
+    img.src = httpBase + '/mixed.svg?t=' + Date.now();
+
+    const imgUp = $('mixedImgUp');
+    imgUp.onload = () => set('r-img-up', true, '表示された（https に置き換えて読み込まれた）');
+    imgUp.onerror = () => set('r-img-up', false, '表示されなかった');
+    imgUp.src = httpBase + '/mixed.svg?u=1&t=' + Date.now();
+
+    // HSTS の対象外で、http・https の両方に対応している外部サーバーの画像
+    const imgExt = $('mixedImgExt');
+    imgExt.onload = () => set('r-img-ext', true, '表示された');
+    imgExt.onerror = () => set('r-img-ext', false, '表示されなかった');
+    imgExt.src = 'http://httpbin.org/image/png?t=' + Date.now();
+
+    const s = document.createElement('script');
+    s.onload = () => set('r-script', !!window.__mixedScriptRan, window.__mixedScriptRan ? '実行された' : '読み込まれたが実行されていない');
+    s.onerror = () => set('r-script', false, 'ブロックされた');
+    s.src = httpBase + '/mixed.js?t=' + Date.now();
+    document.body.appendChild(s);
+
+    let frameLoaded = false;
+    window.addEventListener('message', (e) => { if (e.data === 'mixed-frame-loaded') { frameLoaded = true; set('r-iframe', true, '表示された'); } });
+    $('mixedFrame').src = httpBase + '/frame.html?t=' + Date.now();
+    setTimeout(() => { if (!frameLoaded) set('r-iframe', false, 'ブロックされた（3秒以内に読み込まれず）'); }, 3000);
+
+    fetch(httpBase + '/data.json?t=' + Date.now())
+      .then((r) => r.json()).then((j) => set('r-fetch', true, '取得できた：' + j.message))
+      .catch((e) => set('r-fetch', false, 'ブロックされた（' + e.message + '）'));
+  }
+
+  fetch('file:///system/etc/hosts')
+    .then(() => set('r-file', false, '読めてしまった'))
+    .catch(() => set('r-file', true, 'ブロックされた'));
+
+  $('tapPopup').addEventListener('click', () => {
+    const w = window.open('popup_target.html?from=tap', '_blank');
+    if (!w) set('r-tap', false, 'タップでも window.open が null を返した（ブロックされた）');
+  });
+</script>
+</body>
+</html>
