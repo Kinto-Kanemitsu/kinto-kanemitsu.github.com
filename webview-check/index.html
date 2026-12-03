@@ -21,16 +21,17 @@
 
 <h2>3.4 Mixed Content（https のページに http を混ぜる）</h2>
 <p class="note" id="mixedNote">このページは <b>https</b> で開いています。右の2列の想定と比べてください。</p>
-<p class="note">http の読み込み先：<code id="httpBase"></code><br>読み込み先は https にも対応しています（GitHub Pages）。https に置き換えて読み込まれれば「表示された／実行された」になります。Android はアプリが http を止めているため、http のまま取りに行った場合は表示されません。</p>
+<p class="note">http の読み込み先：<code id="httpBase"></code><br>読み込み先は https にも対応しています（GitHub Pages）。ただし github.io は HSTS プリロードの対象で、http と書いても最初から https で通信されることがあるため、置き換えの有無は httpbin.org の行で判断してください。https に置き換えて読み込まれれば「表示された／実行された」になります。Android はアプリが http を止めているため、http のまま取りに行った場合は表示されません。</p>
 <table>
   <tr><th>項目</th><th>結果</th><th>修正前の想定</th><th>修正後の想定</th></tr>
   <tr><td>http の画像</td><td id="r-img" class="wait">確認中…</td><td>表示される</td><td>表示される（WebViewのバージョンによっては https に置き換えられて失敗する）</td></tr>
   <tr><td>http の画像（読み込み先が https にも対応）</td><td id="r-img-up" class="wait">確認中…</td><td colspan="2">https に置き換えて読み込まれれば「表示された」。置き換えなしで止められれば「表示されなかった」</td></tr>
+  <tr><td>http の画像（HSTS なし・https にも対応する外部サーバー：httpbin.org）</td><td id="r-img-ext" class="wait">確認中…</td><td colspan="2">https に置き換えて読み込まれれば「表示された」。http のまま取りに行けば、Android はアプリが http を止めているため「表示されなかった」</td></tr>
   <tr><td>http のスクリプト</td><td id="r-script" class="wait">確認中…</td><td>実行される</td><td>ブロックされる</td></tr>
   <tr><td>http の iframe</td><td id="r-iframe" class="wait">確認中…</td><td>表示される</td><td>ブロックされる</td></tr>
   <tr><td>http への fetch</td><td id="r-fetch" class="wait">確認中…</td><td>取得できる</td><td>ブロックされる</td></tr>
 </table>
-<p>画像：<img id="mixedImg" alt="（http の画像）" width="80" height="40">　<img id="mixedImgUp" alt="（https 対応先の http 画像）" width="80" height="40"></p>
+<p>画像：<img id="mixedImg" alt="（http の画像）" width="80" height="40">　<img id="mixedImgUp" alt="（https 対応先の http 画像）" width="80" height="40">　<img id="mixedImgExt" alt="（httpbin.org の http 画像）" width="80" height="80"></p>
 <p>iframe：</p><iframe id="mixedFrame" title="http iframe"></iframe>
 
 <h2>3.2 JavaScript のポップアップ</h2>
@@ -76,6 +77,12 @@
     imgUp.onload = () => set('r-img-up', true, '表示された（https に置き換えて読み込まれた）');
     imgUp.onerror = () => set('r-img-up', false, '表示されなかった');
     imgUp.src = httpBase + '/mixed.svg?u=1&t=' + Date.now();
+
+    // HSTS の対象外で、http・https の両方に対応している外部サーバーの画像（github.io は HSTS プリロードのため、置き換えの有無を区別できない）
+    const imgExt = $('mixedImgExt');
+    imgExt.onload = () => set('r-img-ext', true, '表示された');
+    imgExt.onerror = () => set('r-img-ext', false, '表示されなかった');
+    imgExt.src = 'http://httpbin.org/image/png?t=' + Date.now();
 
     // スクリプト（mixed.js が window.__mixedScriptRan を立てる）
     const s = document.createElement('script');
